@@ -1,0 +1,26 @@
+#!/bin/bash
+
+path="$1"
+
+# Replace home directory with ~
+path="${path/#$HOME/\~}"
+
+# Split into components
+IFS='/' read -ra parts <<< "$path"
+
+# Process each part except the last
+for i in "${!parts[@]}"; do
+    if [[ $i -eq 0 ]]; then
+        # Keep first part as-is (~ or /)
+        continue
+    elif [[ $i -eq $((${#parts[@]} - 1)) ]]; then
+        # Keep last part as full name
+        continue
+    else
+        # Abbreviate middle parts to first letter
+        parts[$i]="${parts[$i]:0:1}"
+    fi
+done
+
+# Rejoin with /
+echo "$(IFS='/'; echo "${parts[*]}")"

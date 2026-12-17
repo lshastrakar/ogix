@@ -1,0 +1,76 @@
+#!/bin/bash
+# Display git status for tmux status line
+# Shows: branch name, commits ahead/behind tracking branch
+# Usage: Add to tmux config with: #{pane_current_path}
+# Includes tmux color codes to avoid empty segments
+
+# Get the directory from first argument or use current directory
+dir="${1:-.}"
+
+# Change to the directory
+cd "$dir" || exit 1
+
+# Check if we're in a git repository
+if ! git rev-parse --git-dir > /dev/null 2>&1; then
+    exit 0  # Not a git repo, output nothing (no empty colored space)
+fi
+
+# Gruvbox colors: green background for git segment
+GIT_COLOR="#[fg=#282828,bg=#8ec07c]"
+
+# Get the current branch name
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+
+# Check if branch is empty or detached
+if [[ -z "$branch" ]] || [[ "$branch" == "HEAD" ]]; then
+    # In detached HEAD state, show commit hash
+    branch=$(git rev-parse --short HEAD 2>/dev/null)
+fi
+
+# Get the tracking branch
+tracking_branch=$(git rev-parse --abbrev-ref --symbolic-full-name @{u} 2>/dev/null)
+
+# If no tracking branch is set, try to infer it
+if [[ -z "$tracking_branch" ]] || [[ "$tracking_branch" == "@{u}" ]]; then
+    # Try common defaults
+    if git rev-parse origin/main &>/dev/null; then
+        tracking_branch="origin/main"
+    elif git rev-parse origin/master &>/dev/null; then
+        tracking_branch="origin/master"
+    else
+        # No tracking branch found
+        echo "$branch"
+        exit 0
+    fi
+fi
+
+# Count commits ahead and behind
+ahead_behind=$(git rev-list --left-right --count "$tracking_branch"...HEAD 2>/dev/null)
+
+if [[ -z "$ahead_behind" ]]; then
+    # Fallback if comparison fails
+    echo "$branch"
+    exit 0
+fi
+
+# Parse the ahead/behind counts
+behind=$(echo "$ahead_behind" | awk '{print $1}')
+ahead=$(echo "$ahead_behind" | awk '{print $2}')
+
+# Build the status string
+status="$branch"
+
+if [[ $behind -gt 0 ]]; then
+    status="$status ↓$behind"
+fi
+
+if [[ $ahead -gt 0 ]]; then
+    status="$status ↑$ahead"
+fi
+
+# Check for uncommitted changes
+if ! git diff-index --quiet HEAD 2>/dev/null; then
+    status="$status *"
+fi
+
+echo "$status"
